@@ -4,9 +4,19 @@ import { prisma } from "../lib/prisma";
 
 const router = Router();
 
-// API-05 — Cadastrar tarefa
+const prioridades = ["Baixa", "Media", "Alta"];
+
+const statusValidos = [
+  "Pendente",
+  "Em andamento",
+  "Concluida",
+];
+
+// API-13 — Cadastrar tarefa do usuário autenticado
 router.post("/", async (request, response) => {
   try {
+    const usuarioId = response.locals.usuarioId as number;
+
     const {
       titulo,
       descricao,
@@ -24,7 +34,8 @@ router.post("/", async (request, response) => {
       disciplinaId <= 0
     ) {
       response.status(400).json({
-        mensagem: "Título, data de entrega e disciplina são obrigatórios.",
+        mensagem:
+          "Título, data de entrega e disciplina são obrigatórios.",
       });
       return;
     }
@@ -48,13 +59,6 @@ router.post("/", async (request, response) => {
       return;
     }
 
-    const prioridades = ["Baixa", "Media", "Alta"];
-    const statusValidos = [
-      "Pendente",
-      "Em andamento",
-      "Concluida",
-    ];
-
     if (
       (prioridade !== undefined &&
         !prioridades.includes(prioridade)) ||
@@ -67,8 +71,12 @@ router.post("/", async (request, response) => {
       return;
     }
 
-    const disciplina = await prisma.disciplina.findUnique({
-      where: { id: disciplinaId },
+    // Verifica se a disciplina pertence ao usuário
+    const disciplina = await prisma.disciplina.findFirst({
+      where: {
+        id: disciplinaId,
+        usuarioId,
+      },
     });
 
     if (!disciplina) {
@@ -102,12 +110,17 @@ router.post("/", async (request, response) => {
   }
 });
 
-
-
-// API-06 — Consultar tarefas
+// API-14 — Consultar tarefas do usuário autenticado
 router.get("/", async (_request, response) => {
   try {
+    const usuarioId = response.locals.usuarioId as number;
+
     const tarefas = await prisma.tarefa.findMany({
+      where: {
+        disciplina: {
+          usuarioId,
+        },
+      },
       include: {
         disciplina: true,
       },
@@ -126,11 +139,10 @@ router.get("/", async (_request, response) => {
   }
 });
 
-
-
-// API-07 — Consultar detalhes de uma tarefa
+// API-14 — Consultar detalhes de uma tarefa
 router.get("/:id", async (request, response) => {
   try {
+    const usuarioId = response.locals.usuarioId as number;
     const id = Number(request.params.id);
 
     if (!Number.isInteger(id) || id <= 0) {
@@ -140,8 +152,13 @@ router.get("/:id", async (request, response) => {
       return;
     }
 
-    const tarefa = await prisma.tarefa.findUnique({
-      where: { id },
+    const tarefa = await prisma.tarefa.findFirst({
+      where: {
+        id,
+        disciplina: {
+          usuarioId,
+        },
+      },
       include: {
         disciplina: true,
       },
@@ -164,11 +181,10 @@ router.get("/:id", async (request, response) => {
   }
 });
 
-
-
-// API-08 — Editar tarefa
+// API-15 — Editar tarefa e alterar status
 router.put("/:id", async (request, response) => {
   try {
+    const usuarioId = response.locals.usuarioId as number;
     const id = Number(request.params.id);
 
     if (!Number.isInteger(id) || id <= 0) {
@@ -178,8 +194,14 @@ router.put("/:id", async (request, response) => {
       return;
     }
 
-    const tarefaExistente = await prisma.tarefa.findUnique({
-      where: { id },
+    // Verifica se a tarefa pertence ao usuário
+    const tarefaExistente = await prisma.tarefa.findFirst({
+      where: {
+        id,
+        disciplina: {
+          usuarioId,
+        },
+      },
     });
 
     if (!tarefaExistente) {
@@ -216,13 +238,6 @@ router.put("/:id", async (request, response) => {
       return;
     }
 
-    const prioridades = ["Baixa", "Media", "Alta"];
-    const statusValidos = [
-      "Pendente",
-      "Em andamento",
-      "Concluida",
-    ];
-
     if (
       (prioridade !== undefined &&
         !prioridades.includes(prioridade)) ||
@@ -235,9 +250,13 @@ router.put("/:id", async (request, response) => {
       return;
     }
 
+    // Verifica a propriedade da nova disciplina
     if (disciplinaId !== undefined) {
-      const disciplina = await prisma.disciplina.findUnique({
-        where: { id: disciplinaId },
+      const disciplina = await prisma.disciplina.findFirst({
+        where: {
+          id: disciplinaId,
+          usuarioId,
+        },
       });
 
       if (!disciplina) {
@@ -263,16 +282,31 @@ router.put("/:id", async (request, response) => {
     }
 
     const tarefaAtualizada = await prisma.tarefa.update({
-      where: { id },
+      where: {
+        id,
+        disciplina: {
+          usuarioId,
+        },
+      },
       data: {
-        ...(titulo !== undefined && { titulo: titulo.trim() }),
-        ...(descricao !== undefined && { descricao }),
+        ...(titulo !== undefined && {
+          titulo: titulo.trim(),
+        }),
+        ...(descricao !== undefined && {
+          descricao,
+        }),
         ...(dataEntrega !== undefined && {
           dataEntrega: new Date(dataEntrega),
         }),
-        ...(prioridade !== undefined && { prioridade }),
-        ...(status !== undefined && { status }),
-        ...(disciplinaId !== undefined && { disciplinaId }),
+        ...(prioridade !== undefined && {
+          prioridade,
+        }),
+        ...(status !== undefined && {
+          status,
+        }),
+        ...(disciplinaId !== undefined && {
+          disciplinaId,
+        }),
       },
       include: {
         disciplina: true,
@@ -289,5 +323,55 @@ router.put("/:id", async (request, response) => {
   }
 });
 
+// API-16 — Excluir tarefa do usuário autenticado
+router.delete("/:id", async (request, response) => {
+  try {
+    const usuarioId = response.locals.usuarioId as number;
+    const id = Number(request.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      response.status(400).json({
+        mensagem: "ID da tarefa inválido.",
+      });
+      return;
+    }
+
+    const tarefa = await prisma.tarefa.findFirst({
+      where: {
+        id,
+        disciplina: {
+          usuarioId,
+        },
+      },
+    });
+
+    if (!tarefa) {
+      response.status(404).json({
+        mensagem: "Tarefa não encontrada.",
+      });
+      return;
+    }
+
+    await prisma.tarefa.delete({
+      where: {
+        id,
+        disciplina: {
+          usuarioId,
+        },
+      },
+    });
+
+    response.status(200).json({
+      mensagem: "Tarefa excluída com sucesso.",
+    });
+  } catch (error) {
+    console.error("Erro ao excluir tarefa:", error);
+
+    response.status(500).json({
+      mensagem: "Erro interno ao excluir tarefa.",
+    });
+  }
+});
 
 export default router;
+
