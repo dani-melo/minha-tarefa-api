@@ -8,37 +8,34 @@ datasource db {
 }
 
 model Disciplina {
-  id           Int      @id @default(autoincrement())
+  id           Int    @id @default(autoincrement())
   nome         String
   cargaHoraria Int
 
+  tarefas Tarefa[]
 
-  tarefas      Tarefa[]
-
-  
   usuarioId Int?
   usuario   Usuario? @relation(fields: [usuarioId], references: [id])
-
 }
 
 model Tarefa {
-  id           Int      @id @default(autoincrement())
-  titulo       String
-  descricao    String?
-  dataEntrega  DateTime
-  prioridade   String   @default("Media")
-  status       String   @default("Pendente")
-
+  id          Int      @id @default(autoincrement())
+  titulo      String
+  descricao   String?
+  dataEntrega DateTime
+  prioridade  String   @default("Media")
+  status      String   @default("Pendente")
 
   disciplinaId Int
   disciplina   Disciplina @relation(fields: [disciplinaId], references: [id])
 }
 
-
 model Usuario {
-  id          Int      @id @default(autoincrement())
-  googleId    String   @unique
-  nome        String
-  email       String   @unique
+  id       Int     @id @default(autoincrement())
+  googleId String? @unique
+  nome     String
+  email    String  @unique
+  senha    String?
+
   disciplinas Disciplina[]
 }
